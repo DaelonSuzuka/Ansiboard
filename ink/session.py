@@ -1,5 +1,6 @@
 """One in-memory board. The owner orders releases and undo, never pen motion."""
 import json
+import re
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -61,6 +62,12 @@ class Board(QObject):
 def valid_point(point):
     if not isinstance(point, dict):
         return False
+    if 'pen' in point:
+        pen = point['pen']
+        if not (isinstance(pen, list) and len(pen) == 2
+                and isinstance(pen[0], str) and re.fullmatch(r'#[0-9a-fA-F]{6}', pen[0])
+                and type(pen[1]) in (int, float) and 0 < pen[1] <= 16):
+            return False
     return all(type(point.get(k)) in (int, float) and lo <= point[k] <= hi
                for k, lo, hi in [('x', 0, 1600), ('y', 0, 900), ('pressure', 0, 1)])
 

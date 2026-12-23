@@ -77,6 +77,34 @@ class Ink(unittest.TestCase):
         self.assertEqual(a.paper, b.paper)
         self.assertEqual(len(b.board.history), 1)
 
+    def test_local_pens_shared_ink(self):
+        a, b = self.host, self.other
+        dock = b.window().pens
+        red = next(action for action in dock.actions() if action.text() == 'Red')
+        QTest.mouseClick(dock.widgetForAction(red), Qt.LeftButton)
+        self.assertTrue(red.isChecked())
+        self.assertNotEqual(a.pen, b.pen)
+        pos = b.rect().center()
+        reference = self.show(Owner('127.0.0.1', 0))
+        QTest.mouseClick(reference, Qt.LeftButton, pos=pos)
+        offset = (pos.toPointF() - b.origin) * b.devicePixelRatioF()
+        pixel = QPoint(int(offset.x()), int(offset.y()))
+        QTest.mousePress(b, Qt.LeftButton, pos=pos)
+        wait_for(lambda: a.paper.pixelColor(pixel).name() == b.pen[0])
+        QTest.mouseClick(a, Qt.LeftButton, pos=pos)
+        wait_for(lambda: len(b.board.history) == 1)
+        QTest.mouseRelease(b, Qt.LeftButton, pos=pos + QPoint(50, 0))
+        wait_for(lambda: len(b.board.history) == 2)
+        late = self.join()
+        self.assertEqual(a.paper, late.paper)
+        self.assertEqual(b.paper, late.paper)
+        self.assertEqual(late.paper.pixelColor(pixel).name(), b.pen[0])
+        self.owner.undo()
+        wait_for(lambda: late.paper == reference.paper)
+        QTest.keyClick(late, Qt.Key_Tab)
+        self.assertFalse(late.window().pens.isVisible())
+        self.assertTrue(dock.isVisible())
+
     def test_pen_samples(self):
         pen = QPointingDevice('test', 47, QInputDevice.DeviceType.Stylus,
                               QPointingDevice.PointerType.Pen, QInputDevice.Capability.Pressure, 1, 3)

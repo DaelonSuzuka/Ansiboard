@@ -4,7 +4,16 @@ from PySide6.QtWidgets import QWidget
 
 
 PAPER = QRectF(0, 0, 1600, 900)
-INK = QColor('#17191d')
+PENS = [
+    ('Black', '#17191d', 1.0),
+    ('Fine black', '#17191d', 0.5),
+    ('Bold black', '#17191d', 2.2),
+    ('Blue', '#225bda', 1.2),
+    ('Red', '#d32941', 1.2),
+    ('Green', '#008560', 1.2),
+    ('Violet', '#8538ca', 1.2),
+]
+DEFAULT_PEN = PENS[0][1:]
 
 
 def xy(point):
@@ -16,8 +25,9 @@ def draw(painter, stroke, n, tail=False):
     last = xy(stroke[n - 1])
     previous = xy(stroke[n - 2]) if n > 1 else last
     middle = (previous + last) / 2
-    width = 1.4 + 5 * stroke[n - 1]['pressure']
-    painter.setPen(QPen(INK, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    color, size = stroke[0].get('pen', DEFAULT_PEN)
+    width = size * (1.4 + 5 * stroke[n - 1]['pressure'])
+    painter.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
     if tail:
         if n > 1:
             painter.drawLine(middle, last)
@@ -36,6 +46,7 @@ class Canvas(QWidget):
     def __init__(self, board):
         super().__init__()
         self.board = board
+        self.pen = DEFAULT_PEN
         self.pointer = None
         self.paper = QImage()
         self.setAttribute(Qt.WA_OpaquePaintEvent)
@@ -83,7 +94,11 @@ class Canvas(QWidget):
         self.update()
 
     def finish(self, stroke):
-        self.append(stroke, tail=True)
+        if self.board.wet:
+            # Overlapping pens can interleave samples. Stack by release, as replay does.
+            self.rebuild()
+        else:
+            self.append(stroke, tail=True)
 
     def paintEvent(self, event):
         with QPainter(self) as p:
@@ -113,6 +128,7 @@ class Canvas(QWidget):
                      t=event.timestamp(), pressure=pressure, tool=tool,
                      buttons=event.buttons().value, button=event.button().value, **extra)
         if phase == 'begin':
+            point['pen'] = list(self.pen)
             self.board.begin(point)
         elif phase == 'move':
             self.board.move(point)
